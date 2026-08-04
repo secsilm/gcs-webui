@@ -27,6 +27,10 @@ const I18N = {
     cancel: "取消",
     close: "关闭",
     download: "下载",
+    download_selected: "下载所选 ({n})",
+    download_selected_title: "将所选文件和目录打包为 ZIP 下载",
+    select_all: "全选已加载项目",
+    select_item: "选择 {name}",
     copy_uri: "复制 URI",
     uri_copied: "已复制 {uri}",
     copy_failed: "复制失败：{msg}",
@@ -108,6 +112,10 @@ const I18N = {
     cancel: "Cancel",
     close: "Close",
     download: "Download",
+    download_selected: "Download selected ({n})",
+    download_selected_title: "Download selected files and folders as a ZIP archive",
+    select_all: "Select all loaded items",
+    select_item: "Select {name}",
     copy_uri: "Copy URI",
     uri_copied: "Copied {uri}",
     copy_failed: "Copy failed: {msg}",
@@ -271,6 +279,7 @@ const state = {
   nextPageToken: null,
   loading: false,
   filter: "",
+  selected: new Map(),
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -446,6 +455,7 @@ async function loadObjects(reset) {
   if (state.loading || !state.bucket) return;
   state.loading = true;
   if (reset) {
+    clearSelection();
     state.rows = [];
     state.nextPageToken = null;
     $("#rows").innerHTML = "";
@@ -481,10 +491,15 @@ function appendRows(items) {
     if (state.filter && !it.name.toLowerCase().includes(state.filter)) continue;
     const row = document.createElement("div");
     row.className = "row";
+    row.classList.toggle("selected", state.selected.has(it.name));
+    row.dataset.name = it.name;
     row.role = "listitem";
     const display = relativeName(it);
     const trimmed = it.is_prefix ? display.replace(/\/$/, "") : display;
     row.innerHTML = `
+      <div class="cell col-select">
+        <input class="select-checkbox" type="checkbox" data-action="select" ${state.selected.has(it.name) ? "checked" : ""} aria-label="${escapeHtml(t("select_item", { name: trimmed }))}">
+      </div>
       <div class="cell col-name ${it.is_prefix ? "is-folder" : ""}">
         ${it.is_prefix ? ICONS.folder : ICONS.file}
         <span class="nm" title="${it.name}">${escapeHtml(trimmed)}</span>
@@ -498,6 +513,11 @@ function appendRows(items) {
       </div>
     `;
     row.addEventListener("click", (ev) => {
+      if (ev.target.closest('[data-action="select"]')) {
+        ev.stopPropagation();
+        toggleSelection(it, ev.target.checked, row);
+        return;
+      }
       if (ev.target.closest('[data-action="download"]')) {
         ev.stopPropagation();
         downloadObject(it.name);
@@ -518,6 +538,83 @@ function appendRows(items) {
     frag.appendChild(row);
   }
   tbody.appendChild(frag);
+  updateSelectionControls();
+}
+
+function visibleRows() {
+  return state.rows.filter((item) =>
+    !state.filter || item.name.toLowerCase().includes(state.filter)
+  );
+}
+
+function toggleSelection(item, selected, row) {
+  if (selected) state.selected.set(item.name, item);
+  else state.selected.delete(item.name);
+  row.classList.toggle("selected", selected);
+  updateSelectionControls();
+}
+
+function clearSelection() {
+  state.selected.clear();
+  updateSelectionControls();
+}
+
+function updateSelectionControls() {
+  const button = $("#download-selected");
+  const label = $("#download-selected-label");
+  const selectAll = $("#select-all");
+  if (!button || !label || !selectAll) return;
+
+  const count = state.selected.size;
+  button.classList.toggle("hidden", count === 0);
+  label.textContent = t("download_selected", { n: count });
+
+  const items = visibleRows();
+  const selectedCount = items.filter((item) => state.selected.has(item.name)).length;
+  selectAll.disabled = items.length === 0;
+  selectAll.checked = items.length > 0 && selectedCount === items.length;
+  selectAll.indeterminate = selectedCount > 0 && selectedCount < items.length;
+}
+
+function downloadSelected() {
+  if (!state.bucket || state.selected.size === 0) return;
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = "/api/objects/download";
+  form.target = "download-frame";
+  form.className = "hidden";
+
+  const fields = {
+    bucket: state.bucket,
+    base_prefix: state.prefix,
+    entries: JSON.stringify(Array.from(state.selected.values(), (item) => ({
+      name: item.name,
+      is_prefix: item.is_prefix,
+    }))),
+  };
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  }
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+}
+
+function setupSelection() {
+  const selectAll = $("#select-all");
+  selectAll.addEventListener("change", () => {
+    for (const item of visibleRows()) {
+      if (selectAll.checked) state.selected.set(item.name, item);
+      else state.selected.delete(item.name);
+    }
+    $("#rows").innerHTML = "";
+    appendRows(state.rows);
+  });
+  $("#download-selected").addEventListener("click", downloadSelected);
 }
 
 function escapeHtml(s) {
@@ -714,13 +811,15 @@ async function loadPreview(item) {
   }
 }
 
-const observer = new IntersectionObserver((entries) => {
-  for (const e of entries) {
-    if (e.isIntersecting && state.nextPageToken && !state.loading) {
+function setupPagination() {
+  const rows = $("#rows");
+  rows.addEventListener("scroll", () => {
+    const remaining = rows.scrollHeight - rows.scrollTop - rows.clientHeight;
+    if (remaining <= 200 && state.nextPageToken && !state.loading) {
       loadObjects(false);
     }
-  }
-}, { rootMargin: "200px" });
+  });
+}
 
 function setupSearch() {
   const input = $("#search-input");
@@ -980,6 +1079,8 @@ async function refreshAll() {
 async function init() {
   applyStaticI18n();
   setupSearch();
+  setupPagination();
+  setupSelection();
   setupTheme();
   setupLanguageToggle();
   setupDragAndDrop();
@@ -988,7 +1089,6 @@ async function init() {
   $("#refresh").addEventListener("click", () => loadObjects(true));
   $("#error-dismiss").addEventListener("click", hideError);
   $("#auth-needed-btn").addEventListener("click", () => $("#auth-pill").click());
-  observer.observe($("#sentinel"));
   await loadInfo();
   await loadBuckets();
 }

@@ -54,6 +54,10 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <input id="search-input" type="search" data-i18n-placeholder="search_placeholder" placeholder="按名称过滤…" autocomplete="off">
       </div>
+      <button id="download-selected" class="primary hidden" type="button" data-i18n-title="download_selected_title" title="将所选文件和目录打包为 ZIP 下载">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span id="download-selected-label">下载所选</span>
+      </button>
       <button id="upload-btn" class="primary" type="button" data-i18n-title="upload_title" title="上传文件（也可拖入页面任意位置）">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         <span data-i18n="upload">上传</span>
@@ -94,6 +98,9 @@
 
   <section class="table-wrap">
     <div class="thead">
+      <div class="th col-select">
+        <input id="select-all" class="select-checkbox" type="checkbox" data-i18n-aria-label="select_all" aria-label="全选已加载项目">
+      </div>
       <div class="th col-name" data-i18n="col_name">名称</div>
       <div class="th col-size" data-i18n="col_size">大小</div>
       <div class="th col-updated" data-i18n="col_modified">修改时间</div>
@@ -101,13 +108,14 @@
       <div class="th col-actions"></div>
     </div>
     <div id="rows" class="tbody" role="list"></div>
-    <div id="sentinel" class="sentinel"></div>
     <div id="empty" class="empty hidden">
       <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       <div data-i18n="empty">该路径下暂无对象。</div>
     </div>
   </section>
 </main>
+
+<iframe class="hidden" name="download-frame" title="download"></iframe>
 
 <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
   <div class="drop-card">

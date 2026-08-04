@@ -5,7 +5,7 @@ browse-and-download flow as the GCS / S3 web consoles, but trimmed down to
 something a Python or Java developer can `docker run` in ten seconds.
 
 * Authentication via service-account JSON (mount it, pass via env, **or swap from the UI per browser session**).
-* Buckets · folder tree · object metadata · streaming download.
+* Buckets · folder tree · object metadata · single or multi-select streaming download.
 * **Drag-and-drop file upload** with per-file progress.
 * Handles 1000+ object listings smoothly (server-side paging + infinite scroll).
 * Per-session credential isolation: two users with different SA files never see each other's state.
@@ -88,6 +88,11 @@ without opening the server logs.
 * Click **Upload** in the toolbar to pick files, or drag-and-drop files onto any part of the page.
 * Files land at the current `gs://<bucket>/<prefix>/` path with a per-file progress toast.
 * Available whenever the active credential has `storage.objects.create` (server-side credentials, env credentials, or a SA you signed in with). The fake/demo backend also accepts uploads (in-memory only).
+
+## Downloads
+
+* Download one object directly, or select multiple files and folders from the current listing.
+* Multi-select downloads recursively include folder contents and stream them as a ZIP without creating a temporary archive on the server.
 
 ## Tests
 

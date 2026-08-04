@@ -2,3 +2,4 @@ fastapi>=0.110,<1.0
 uvicorn[standard]>=0.27,<1.0
 google-cloud-storage>=2.16,<3.0
 python-multipart>=0.0.9
+zipstream-ng>=1.9.2,<2.0

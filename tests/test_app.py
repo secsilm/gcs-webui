@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import json
+import zipfile
 
 import httpx
 import pytest
@@ -89,6 +92,110 @@ def test_object_download_streams(client):
             assert r.status_code == 200
             assert "attachment" in r.headers.get("content-disposition", "")
             assert len(r.content) > 0
+    _run(_())
+
+
+def test_multiple_files_and_directory_download_as_zip(client):
+    async def _():
+        async with client as c:
+            folder_files = [
+                ("files", ("one.txt", b"one", "text/plain")),
+                ("files", ("two.txt", b"two", "text/plain")),
+            ]
+            r = await c.post(
+                "/api/object/upload",
+                data={"bucket": "demo-static-assets", "prefix": "batch/folder/"},
+                files=folder_files,
+            )
+            assert r.status_code == 200, r.text
+            r = await c.post(
+                "/api/object/upload",
+                data={"bucket": "demo-static-assets", "prefix": "batch/"},
+                files=[("files", ("outside.txt", b"outside", "text/plain"))],
+            )
+            assert r.status_code == 200, r.text
+
+            entries = json.dumps(
+                [
+                    {"name": "batch/folder/", "is_prefix": True},
+                    {"name": "batch/folder/one.txt", "is_prefix": False},
+                    {"name": "batch/outside.txt", "is_prefix": False},
+                ]
+            )
+            r = await c.post(
+                "/api/objects/download",
+                data={
+                    "bucket": "demo-static-assets",
+                    "base_prefix": "batch/",
+                    "entries": entries,
+                },
+            )
+            assert r.status_code == 200, r.text
+            assert r.headers["content-type"] == "application/zip"
+            assert "batch.zip" in r.headers["content-disposition"]
+
+            with zipfile.ZipFile(io.BytesIO(r.content)) as archive:
+                assert archive.namelist() == [
+                    "folder/one.txt",
+                    "folder/two.txt",
+                    "outside.txt",
+                ]
+                assert archive.read("folder/one.txt") == b"one"
+                assert archive.read("folder/two.txt") == b"two"
+                assert archive.read("outside.txt") == b"outside"
+
+    _run(_())
+
+
+def test_multiple_download_rejects_invalid_entries(client):
+    async def _():
+        async with client as c:
+            r = await c.post(
+                "/api/objects/download",
+                data={
+                    "bucket": "demo-static-assets",
+                    "base_prefix": "web/",
+                    "entries": "[]",
+                },
+            )
+            assert r.status_code == 400
+
+            r = await c.post(
+                "/api/objects/download",
+                data={
+                    "bucket": "demo-static-assets",
+                    "base_prefix": "web/",
+                    "entries": json.dumps(
+                        [
+                            {"name": "index.html", "is_prefix": False},
+                        ]
+                    ),
+                },
+            )
+            assert r.status_code == 400
+
+    _run(_())
+
+
+def test_directory_download_paginates_all_objects(client):
+    async def _():
+        async with client as c:
+            r = await c.post(
+                "/api/objects/download",
+                data={
+                    "bucket": "demo-app-logs",
+                    "base_prefix": "",
+                    "entries": json.dumps(
+                        [
+                            {"name": "logs/", "is_prefix": True},
+                        ]
+                    ),
+                },
+            )
+            assert r.status_code == 200, r.text
+            with zipfile.ZipFile(io.BytesIO(r.content)) as archive:
+                assert len(archive.namelist()) > 1000
+
     _run(_())
 
 
