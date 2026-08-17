@@ -85,6 +85,9 @@ const I18N = {
     preview_failed: "预览加载失败：{msg}",
     preview_unsupported: "该文件类型不支持预览",
     preview_empty: "（空文件）",
+    sort_none: "{column}，未排序。点击按升序排列",
+    sort_ascending: "{column}，当前为升序。点击按降序排列",
+    sort_descending: "{column}，当前为降序。点击撤销排序",
   },
   en: {
     loading: "loading…",
@@ -170,6 +173,9 @@ const I18N = {
     preview_failed: "Preview failed: {msg}",
     preview_unsupported: "Preview is not supported for this file type",
     preview_empty: "(empty file)",
+    sort_none: "{column}, not sorted. Click to sort ascending",
+    sort_ascending: "{column}, sorted ascending. Click to sort descending",
+    sort_descending: "{column}, sorted descending. Click to clear sorting",
   },
 };
 
@@ -279,6 +285,8 @@ const state = {
   nextPageToken: null,
   loading: false,
   filter: "",
+  sortKey: null,
+  sortDirection: "asc",
   selected: new Map(),
 };
 
@@ -471,7 +479,11 @@ async function loadObjects(reset) {
     });
     state.rows = state.rows.concat(page.items);
     state.nextPageToken = page.next_page_token;
-    appendRows(page.items);
+    if (state.sortKey) {
+      renderRows(null, { preserveScroll: !reset });
+    } else {
+      renderRows(page.items, { replace: false });
+    }
     renderBreadcrumbs();
     renderStats();
     $("#empty").classList.toggle("hidden", state.rows.length > 0);
@@ -484,10 +496,13 @@ async function loadObjects(reset) {
   }
 }
 
-function appendRows(items) {
+function renderRows(items = null, { replace = true, preserveScroll = false } = {}) {
   const tbody = $("#rows");
+  const scrollTop = tbody.scrollTop;
+  if (replace) tbody.innerHTML = "";
   const frag = document.createDocumentFragment();
-  for (const it of items) {
+  const rows = items || sortedVisibleRows();
+  for (const it of rows) {
     if (state.filter && !it.name.toLowerCase().includes(state.filter)) continue;
     const row = document.createElement("div");
     row.className = "row";
@@ -538,6 +553,7 @@ function appendRows(items) {
     frag.appendChild(row);
   }
   tbody.appendChild(frag);
+  if (preserveScroll) tbody.scrollTop = scrollTop;
   updateSelectionControls();
 }
 
@@ -545,6 +561,96 @@ function visibleRows() {
   return state.rows.filter((item) =>
     !state.filter || item.name.toLowerCase().includes(state.filter)
   );
+}
+
+function sortedVisibleRows() {
+  const rows = visibleRows();
+  if (!state.sortKey) return rows;
+
+  const collator = new Intl.Collator(lang === "zh" ? "zh-CN" : "en", {
+    numeric: true,
+    sensitivity: "base",
+  });
+  const direction = state.sortDirection === "asc" ? 1 : -1;
+  return rows.slice().sort((a, b) => {
+    if (a.is_prefix !== b.is_prefix) return a.is_prefix ? -1 : 1;
+
+    const aValue = sortValue(a, state.sortKey);
+    const bValue = sortValue(b, state.sortKey);
+    if (aValue == null && bValue != null) return 1;
+    if (aValue != null && bValue == null) return -1;
+
+    let result = 0;
+    if (aValue != null && bValue != null) {
+      result = typeof aValue === "number"
+        ? aValue - bValue
+        : collator.compare(aValue, bValue);
+    }
+    if (result === 0) {
+      result = collator.compare(relativeName(a), relativeName(b));
+    }
+    return result * direction;
+  });
+}
+
+function sortValue(item, key) {
+  if (key === "name") return relativeName(item);
+  if (key === "size") return item.size ?? null;
+  if (key === "updated") {
+    const timestamp = Date.parse(item.updated);
+    return Number.isNaN(timestamp) ? null : timestamp;
+  }
+  if (key === "type") return item.content_type || null;
+  return null;
+}
+
+function renderSortHeaders() {
+  const columnKeys = {
+    name: "col_name",
+    size: "col_size",
+    updated: "col_modified",
+    type: "col_type",
+  };
+  for (const button of $$(".sort-button")) {
+    const active = button.dataset.sort === state.sortKey;
+    const direction = active ? state.sortDirection : null;
+    const header = button.closest("[role='columnheader']");
+    const indicator = button.querySelector(".sort-indicator");
+    const label = t(columnKeys[button.dataset.sort]);
+    const titleKey = direction === "asc"
+      ? "sort_ascending"
+      : direction === "desc" ? "sort_descending" : "sort_none";
+
+    header.setAttribute("aria-sort", direction === "asc"
+      ? "ascending"
+      : direction === "desc" ? "descending" : "none");
+    button.title = t(titleKey, { column: label });
+    button.setAttribute("aria-label", button.title);
+    indicator.classList.toggle("active", active);
+    indicator.textContent = direction === "asc" ? "▲" : direction === "desc" ? "▼" : "↕";
+  }
+}
+
+function setupSorting() {
+  for (const button of $$(".sort-button")) {
+    button.addEventListener("click", () => {
+      const key = button.dataset.sort;
+      if (state.sortKey === key) {
+        if (state.sortDirection === "asc") {
+          state.sortDirection = "desc";
+        } else {
+          state.sortKey = null;
+          state.sortDirection = "asc";
+        }
+      } else {
+        state.sortKey = key;
+        state.sortDirection = "asc";
+      }
+      renderSortHeaders();
+      renderRows();
+    });
+  }
+  renderSortHeaders();
 }
 
 function toggleSelection(item, selected, row) {
@@ -611,8 +717,7 @@ function setupSelection() {
       if (selectAll.checked) state.selected.set(item.name, item);
       else state.selected.delete(item.name);
     }
-    $("#rows").innerHTML = "";
-    appendRows(state.rows);
+    renderRows();
   });
   $("#download-selected").addEventListener("click", downloadSelected);
 }
@@ -828,8 +933,7 @@ function setupSearch() {
     clearTimeout(tm);
     tm = setTimeout(() => {
       state.filter = input.value.trim().toLowerCase();
-      $("#rows").innerHTML = "";
-      appendRows(state.rows);
+      renderRows();
     }, 120);
   });
 }
@@ -852,8 +956,8 @@ function setupLanguageToggle() {
     applyStaticI18n();
     await loadInfo();
     renderStats();
-    $("#rows").innerHTML = "";
-    appendRows(state.rows);
+    renderSortHeaders();
+    renderRows();
   });
 }
 
@@ -1081,6 +1185,7 @@ async function init() {
   setupSearch();
   setupPagination();
   setupSelection();
+  setupSorting();
   setupTheme();
   setupLanguageToggle();
   setupDragAndDrop();

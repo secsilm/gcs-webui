@@ -236,6 +236,33 @@ body {
 .th.col-select { padding-left: 0; }
 .th.col-name { padding-left: 0; }
 .th.col-actions { text-align: right; }
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.sort-button:hover { color: var(--text); }
+.sort-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.sort-indicator {
+  width: 9px;
+  color: var(--text-faint);
+  font-size: 8px;
+  line-height: 1;
+}
+.sort-indicator.active { color: var(--accent); }
 
 .tbody { max-height: calc(100vh - 220px); overflow-y: auto; }
 .row {

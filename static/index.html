@@ -101,10 +101,26 @@
       <div class="th col-select">
         <input id="select-all" class="select-checkbox" type="checkbox" data-i18n-aria-label="select_all" aria-label="全选已加载项目">
       </div>
-      <div class="th col-name" data-i18n="col_name">名称</div>
-      <div class="th col-size" data-i18n="col_size">大小</div>
-      <div class="th col-updated" data-i18n="col_modified">修改时间</div>
-      <div class="th col-type" data-i18n="col_type">类型</div>
+      <div class="th col-name sortable" role="columnheader" aria-sort="none">
+        <button class="sort-button" type="button" data-sort="name">
+          <span data-i18n="col_name">名称</span><span class="sort-indicator" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="th col-size sortable" role="columnheader" aria-sort="none">
+        <button class="sort-button" type="button" data-sort="size">
+          <span data-i18n="col_size">大小</span><span class="sort-indicator" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="th col-updated sortable" role="columnheader" aria-sort="none">
+        <button class="sort-button" type="button" data-sort="updated">
+          <span data-i18n="col_modified">修改时间</span><span class="sort-indicator" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="th col-type sortable" role="columnheader" aria-sort="none">
+        <button class="sort-button" type="button" data-sort="type">
+          <span data-i18n="col_type">类型</span><span class="sort-indicator" aria-hidden="true"></span>
+        </button>
+      </div>
       <div class="th col-actions"></div>
     </div>
     <div id="rows" class="tbody" role="list"></div>
