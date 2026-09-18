@@ -73,6 +73,7 @@ const I18N = {
     error_generic: "请求失败",
     error_401: "尚未登录，请先点击侧边栏凭据胶囊上传 service account",
     error_403: "权限不足，请检查 service account 是否拥有该 bucket 的 storage.objects.list 等权限",
+    error_403_buckets: "权限不足，请检查 service account 是否拥有 JSON 中 project_id 对应项目的 storage.buckets.list 权限",
     error_404: "bucket 或对象不存在",
     error_502: "GCS 后端返回错误",
     auth_needed_title: "请先登录",
@@ -161,6 +162,7 @@ const I18N = {
     error_generic: "Request failed",
     error_401: "Not signed in. Click the credentials pill in the sidebar to upload a service account.",
     error_403: "Permission denied — verify the service account has storage.objects.list (and friends) on this bucket.",
+    error_403_buckets: "Permission denied — verify the service account has storage.buckets.list on the project identified by project_id in the JSON.",
     error_404: "Bucket or object not found.",
     error_502: "GCS backend returned an error.",
     auth_needed_title: "Sign in required",
@@ -288,6 +290,7 @@ const state = {
   sortKey: null,
   sortDirection: "asc",
   selected: new Map(),
+  requestVersion: 0,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -355,6 +358,7 @@ function showError(err) {
   const banner = $("#error-banner");
   const status = err && err.status;
   const key = status === 401 ? "error_401"
+    : status === 403 && err.message && err.message.includes("storage.buckets.list") ? "error_403_buckets"
     : status === 403 ? "error_403"
     : status === 404 ? "error_404"
     : status === 502 ? "error_502"
@@ -411,9 +415,13 @@ async function loadBuckets() {
     return;
   }
   hideAuthNeeded();
+  const requestVersion = state.requestVersion;
   try {
-    state.buckets = await api("/api/buckets");
+    const buckets = await api("/api/buckets");
+    if (requestVersion !== state.requestVersion) return;
+    state.buckets = buckets;
   } catch (e) {
+    if (requestVersion !== state.requestVersion) return;
     if (e.status === 401) { showAuthNeeded(); return; }
     showError(e);
     return;
@@ -462,6 +470,7 @@ function selectBucket(name) {
 async function loadObjects(reset) {
   if (state.loading || !state.bucket) return;
   state.loading = true;
+  const requestVersion = state.requestVersion;
   if (reset) {
     clearSelection();
     state.rows = [];
@@ -477,6 +486,7 @@ async function loadObjects(reset) {
       page_token: reset ? null : state.nextPageToken,
       page_size: 200,
     });
+    if (requestVersion !== state.requestVersion) return;
     state.rows = state.rows.concat(page.items);
     state.nextPageToken = page.next_page_token;
     if (state.sortKey) {
@@ -488,11 +498,12 @@ async function loadObjects(reset) {
     renderStats();
     $("#empty").classList.toggle("hidden", state.rows.length > 0);
   } catch (e) {
+    if (requestVersion !== state.requestVersion) return;
     if (e.status === 401) { showAuthNeeded(); return; }
     showError(e);
     renderBreadcrumbs();
   } finally {
-    state.loading = false;
+    if (requestVersion === state.requestVersion) state.loading = false;
   }
 }
 
@@ -1154,9 +1165,11 @@ function setupAuthDialog() {
       if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
       status.textContent = t("signed_in_as", { who: data.identity });
       status.classList.add("ok");
+      resetStorageView();
       setTimeout(async () => {
         dlg.close();
-        await refreshAll();
+        await loadInfo();
+        await loadBuckets();
       }, 350);
     } catch (e) {
       status.textContent = e.message;
@@ -1173,9 +1186,33 @@ function setupAuthDialog() {
   });
 }
 
-async function refreshAll() {
+function resetStorageView() {
+  state.requestVersion++;
+  state.buckets = [];
   state.bucket = null;
   state.prefix = "";
+  state.rows = [];
+  state.nextPageToken = null;
+  state.loading = false;
+  state.filter = "";
+  clearSelection();
+
+  $("#search-input").value = "";
+  $("#bucket-list").replaceChildren();
+  $("#rows").replaceChildren();
+  $("#empty").classList.add("hidden");
+  hideAuthNeeded();
+  hideError();
+  renderBreadcrumbs();
+  renderStats();
+
+  const objectDialog = $("#object-dialog");
+  if (objectDialog.open) objectDialog.close();
+  _previewToken++;
+}
+
+async function refreshAll() {
+  resetStorageView();
   await loadInfo();
   await loadBuckets();
 }
