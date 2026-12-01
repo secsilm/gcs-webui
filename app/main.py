@@ -17,14 +17,13 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
-    Response,
     UploadFile,
 )
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from zipstream import ZIP_DEFLATED, ZipStream
 
-from .sessions import SessionRegistry
+from .sessions import SESSION_IDLE_SECONDS, SessionRegistry
 from .storage import Storage
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -262,13 +261,24 @@ def create_app(default_storage: Optional[Storage] = None) -> FastAPI:
         app.state.default_storage = _make_default_storage()
     app.state.sessions = SessionRegistry()
 
-    def get_session_id(request: Request, response: Response) -> str:
-        sid = request.cookies.get(COOKIE)
-        if not sid:
-            sid = app.state.sessions.new_id()
+    @app.middleware("http")
+    async def renew_session_cookie(request: Request, call_next):
+        response = await call_next(request)
+        sid = getattr(request.state, "session_id", None)
+        if sid:
             response.set_cookie(
-                COOKIE, sid, httponly=True, samesite="lax", path="/", max_age=24 * 3600
+                COOKIE,
+                sid,
+                httponly=True,
+                samesite="lax",
+                path="/",
+                max_age=SESSION_IDLE_SECONDS,
             )
+        return response
+
+    def get_session_id(request: Request) -> str:
+        sid = request.cookies.get(COOKIE) or app.state.sessions.new_id()
+        request.state.session_id = sid
         return sid
 
     def get_storage(sid: str = Depends(get_session_id)) -> Storage:

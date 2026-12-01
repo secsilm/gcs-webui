@@ -5,6 +5,7 @@ import asyncio
 import io
 import json
 import zipfile
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -206,6 +207,35 @@ def test_session_cookie_assigned(client):
             assert r.status_code == 200
             assert "gcs_webui_sid" in r.cookies
             assert r.json()["session_authenticated"] is False
+    _run(_())
+
+
+def test_session_renews_on_download_and_expires_after_30_idle_days(monkeypatch):
+    app = create_app(FakeStorage())
+    now = 0
+    monkeypatch.setattr("app.sessions.time", SimpleNamespace(time=lambda: now))
+
+    async def _():
+        nonlocal now
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            first = await c.get("/api/info")
+            sid = first.cookies["gcs_webui_sid"]
+            app.state.sessions.set_storage(sid, FakeStorage())
+            now += 29 * 86400
+            download = await c.get(
+                "/api/object/download",
+                params={"bucket": "demo-static-assets", "name": "index.html"},
+            )
+            assert download.status_code == 200
+            assert download.cookies["gcs_webui_sid"] == sid
+            assert "Max-Age=2592000" in download.headers["set-cookie"]
+
+            now += 29 * 86400
+            assert (await c.get("/api/info")).json()["session_authenticated"]
+            now += 30 * 86400
+            assert not (await c.get("/api/info")).json()["session_authenticated"]
+
     _run(_())
 
 

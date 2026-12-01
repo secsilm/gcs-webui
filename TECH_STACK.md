@@ -33,9 +33,9 @@
 
 #### 多租户隔离
 
-* 每个浏览器分配一个 `gcs_webui_sid` cookie（`HttpOnly` + `SameSite=Lax`，24 小时有效）。
+* 每个浏览器分配一个 `gcs_webui_sid` cookie（`HttpOnly` + `SameSite=Lax`，每次会话 API 访问后续期 30 天）。
 * 服务端 `SessionRegistry`（`app/sessions.py`）把 sid 映射到一个 `Session`，里面持有该会话独享的 `GcsStorage`（含独立的 `google.cloud.storage.Client`）。
-* 默认上限 64 个会话，闲置 24h 自动清理；超出走 LRU 淘汰。
+* 默认上限 64 个会话，连续闲置 30 天后过期；超出走 LRU 淘汰。
 * 凭据 **只在内存中**存在，永远不落盘，不通过 API 回显，注销 (`POST /api/auth/logout`) 即清空。
 * 未上传 SA 的会话回退到启动时配置的默认 storage（env 凭据或 demo）；不同会话之间彼此完全独立——A 上传 SA 不会影响 B。
 

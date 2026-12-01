@@ -18,6 +18,8 @@ from typing import Optional
 
 from .storage import Storage
 
+SESSION_IDLE_SECONDS = 30 * 24 * 3600
+
 
 @dataclass
 class Session:
@@ -27,7 +29,7 @@ class Session:
 
 
 class SessionRegistry:
-    def __init__(self, max_sessions: int = 64, idle_seconds: int = 24 * 3600):
+    def __init__(self, max_sessions: int = 64, idle_seconds: int = SESSION_IDLE_SECONDS):
         self._lock = threading.Lock()
         self._sessions: "OrderedDict[str, Session]" = OrderedDict()
         self._max = max_sessions
@@ -67,6 +69,6 @@ class SessionRegistry:
 
     def _evict(self) -> None:
         cutoff = time.time() - self._idle
-        stale = [k for k, v in self._sessions.items() if v.last_used_at < cutoff]
+        stale = [k for k, v in self._sessions.items() if v.last_used_at <= cutoff]
         for k in stale:
             self._sessions.pop(k, None)
